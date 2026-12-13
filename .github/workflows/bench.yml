@@ -55,6 +55,8 @@ jobs:
           if [ -s /tmp/blender.tar.xz ] && xz -t /tmp/blender.tar.xz 2>/dev/null; then
             mkdir -p /opt/blender
             tar -xf /tmp/blender.tar.xz -C /opt/blender --strip-components=1
+            mkdir -p /opt/blender/bin
+            ln -sf /opt/blender/blender /opt/blender/bin/blender
           else
             echo "TARBALL_UNUSABLE - installing blender from apt instead"
             sudo apt-get install -y -qq blender >/dev/null
@@ -65,8 +67,8 @@ jobs:
           echo "BLENDER_INSTALL_SECONDS=$((end - start))"
           echo "BLENDER_TARBALL_BYTES=$(stat -c%s /tmp/blender.tar.xz 2>/dev/null || echo 0)"
           echo "/opt/blender/bin" >> "$GITHUB_PATH"
-          echo "/opt/blender" >> "$GITHUB_PATH"
           /opt/blender/bin/blender --version | head -3
+          ffmpeg -hide_banner -version | head -1
 
       - name: Build scene from script
         run: |
