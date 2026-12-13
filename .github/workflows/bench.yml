@@ -6,6 +6,11 @@ name: blender-render-bench
 
 on:
   workflow_dispatch:
+    inputs:
+      bench_eevee:
+        description: "Also bench EEVEE (slow: software GL, ~60 s/frame)"
+        type: boolean
+        default: false
   push:
     branches: [main]
 
@@ -39,7 +44,8 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 \
-            libxkbcommon0 libsm6 libice6 libgl1 libegl1 libgomp1 xz-utils >/dev/null
+            libxkbcommon0 libsm6 libice6 libgl1 libegl1 libgomp1 xz-utils ffmpeg >/dev/null
+          # ffmpeg is NOT preinstalled on this runner image (measured: command not found)
           start=$(date +%s)
           curl -sSL -o /tmp/blender.tar.xz \
             https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz
@@ -65,12 +71,14 @@ jobs:
             "import bpy; s=bpy.context.scene; s.cycles.device='CPU'; s.cycles.samples=32; s.cycles.use_denoising=False" \
             || echo "BENCH_STEP_FAILED cycles32"
 
-      - name: Bench 3 - EEVEE (expected to need a GPU)
+      - name: Bench 3 - EEVEE (software GL fallback)
+        if: ${{ inputs.bench_eevee == true }}
         run: |
           bash scripts/bench.sh BLENDER_EEVEE_NEXT eevee 5 /tmp/frames/ee \
             || echo "BENCH_STEP_FAILED eevee"
 
       - name: Assemble mp4 with ffmpeg in the same job
+        if: always()
         run: |
           set -uo pipefail
           if ls /tmp/frames/cy/*.png >/dev/null 2>&1; then
