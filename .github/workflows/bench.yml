@@ -102,7 +102,7 @@ jobs:
           echo "encoding frames from $SRCDIR"
           start=$(date +%s.%N)
           ffmpeg -hide_banner -loglevel error -y -framerate 24 \
-            -i "$SRCDIR/${PREFIX}_%04d.png" \
+            -start_number 1 -i "$SRCDIR/${PREFIX}_%04d.png" \
             -c:v libx264 -pix_fmt yuv420p -crf 20 /tmp/bench.mp4
           rc=$?
           end=$(date +%s.%N)
