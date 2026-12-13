@@ -33,8 +33,8 @@ jobs:
           df -h /
           echo "=== os ==="
           sed -n '1,3p' /etc/os-release
-          echo "=== ffmpeg ==="
-          ffmpeg -hide_banner -version | head -2
+          echo "=== ffmpeg (preinstalled?) ==="
+          (ffmpeg -hide_banner -version | head -2) || echo "ffmpeg not preinstalled on this image"
           echo "=== gpu ==="
           (ls /dev/dri 2>/dev/null || echo "no /dev/dri (no GPU)")
           (nvidia-smi 2>/dev/null || echo "no nvidia-smi (no GPU)")
@@ -47,15 +47,26 @@ jobs:
             libxkbcommon0 libsm6 libice6 libgl1 libegl1 libgomp1 xz-utils ffmpeg >/dev/null
           # ffmpeg is NOT preinstalled on this runner image (measured: command not found)
           start=$(date +%s)
-          curl -sSL -o /tmp/blender.tar.xz \
-            https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz
-          mkdir -p /opt/blender
-          tar -xf /tmp/blender.tar.xz -C /opt/blender --strip-components=1
+          if ! curl -sSL --fail --retry 5 --retry-all-errors --retry-delay 3 --max-time 600 \
+              -o /tmp/blender.tar.xz \
+              https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz; then
+            echo "TARBALL_DOWNLOAD_FAILED - falling back to apt"
+          fi
+          if [ -s /tmp/blender.tar.xz ] && xz -t /tmp/blender.tar.xz 2>/dev/null; then
+            mkdir -p /opt/blender
+            tar -xf /tmp/blender.tar.xz -C /opt/blender --strip-components=1
+          else
+            echo "TARBALL_UNUSABLE - installing blender from apt instead"
+            sudo apt-get install -y -qq blender >/dev/null
+            mkdir -p /opt/blender/bin
+            ln -sf "$(command -v blender)" /opt/blender/bin/blender
+          fi
           end=$(date +%s)
           echo "BLENDER_INSTALL_SECONDS=$((end - start))"
-          echo "BLENDER_TARBALL_BYTES=$(stat -c%s /tmp/blender.tar.xz)"
+          echo "BLENDER_TARBALL_BYTES=$(stat -c%s /tmp/blender.tar.xz 2>/dev/null || echo 0)"
+          echo "/opt/blender/bin" >> "$GITHUB_PATH"
           echo "/opt/blender" >> "$GITHUB_PATH"
-          /opt/blender/blender --version | head -3
+          /opt/blender/bin/blender --version | head -3
 
       - name: Build scene from script
         run: |
