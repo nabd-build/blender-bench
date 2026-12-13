@@ -88,5 +88,15 @@ for line in lines:
     print("RESULT_SUMMARY %s" % line)
 PY
 
+# Blender pads frame numbers to the digit count of the end frame, so a 5-frame
+# run writes cy_1.png..cy_5.png. Rename to a fixed 4-digit sequence so ffmpeg
+# and any later step see one predictable pattern.
+i=0
+for f in $(ls "$OUTDIR"/*.png 2>/dev/null | sort -V); do
+  i=$((i + 1))
+  mv "$f" "$(printf '%s/%s_%04d.png' "$OUTDIR" "$LABEL" "$i")"
+done
+echo "RESULT $LABEL padded_frame_files=$i"
+
 echo "----- end bench: $LABEL -----"
 exit 0

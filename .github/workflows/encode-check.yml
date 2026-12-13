@@ -1,0 +1,55 @@
+name: encode-check
+
+# Proves the last step of the pipeline: frames rendered by Blender in this job
+# are assembled into an mp4 by ffmpeg in the same job. Kept separate and short
+# (24 Workbench frames = 1 second at 24 fps) so it finishes in about a minute.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  encode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blender and ffmpeg
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 \
+            libxkbcommon0 libsm6 libice6 libgl1 libegl1 libgomp1 xz-utils ffmpeg >/dev/null
+          start=$(date +%s)
+          curl -sSL --fail --retry 5 --retry-all-errors --retry-delay 3 --max-time 600 \
+            -o /tmp/blender.tar.xz \
+            https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz
+          xz -t /tmp/blender.tar.xz
+          mkdir -p /opt/blender
+          tar -xf /tmp/blender.tar.xz -C /opt/blender --strip-components=1
+          end=$(date +%s)
+          echo "BLENDER_INSTALL_SECONDS=$((end - start))"
+          echo "/opt/blender" >> "$GITHUB_PATH"
+          /opt/blender/blender --version | head -2
+          ffmpeg -hide_banner -version | head -1
+
+      - name: Build scene
+        run: blender -b --python scenes/scene_gen.py -- scenes/bench_scene.blend 2>&1 | tail -3
+
+      - name: Render 24 Workbench frames
+        run: bash scripts/bench.sh BLENDER_WORKBENCH seq 24 /tmp/frames/seq
+
+      - name: Assemble mp4 with ffmpeg in the same job
+        run: |
+          set -uo pipefail
+          start=$(date +%s.%N)
+          ffmpeg -hide_banner -loglevel error -y -framerate 24 -start_number 1 \
+            -i /tmp/frames/seq/seq_%04d.png -c:v libx264 -pix_fmt yuv420p -crf 20 /tmp/bench.mp4
+          rc=$?
+          end=$(date +%s.%N)
+          echo "FFMPEG_EXIT_CODE=$rc"
+          START=$start END=$end python3 -c "import os;print('FFMPEG_ENCODE_SECONDS=%.2f' % (float(os.environ['END'])-float(os.environ['START'])))"
+          ls -l /tmp/bench.mp4
+          ffprobe -hide_banner -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate,nb_frames \
+            -show_entries format=duration,size,format_name -of default=nw=1 /tmp/bench.mp4
